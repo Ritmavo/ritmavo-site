@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<!-- RITMAVO — controllo anti-bot (Cloudflare Turnstile) per l'app: va pubblicata su https://ritmavo.it/captcha/
+     (decisione del titolare 21/12). L'app la mostra in un riquadro; questa pagina manda il «gettone» del controllo
+     SOLO all'app (indirizzi in APP_ORIGINS), che lo passa a Supabase con accesso, iscrizione e password dimenticata.
+     SITE_KEY è la chiave PUBBLICA del sito di Turnstile (la segreta sta solo nel pannello di Supabase). -->
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>RITMAVO — controllo di sicurezza</title>
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  body { display: flex; justify-content: center; align-items: center; min-height: 72px; font: 14px -apple-system, system-ui, sans-serif; color: #9aa3ad; }
+</style>
+</head>
+<body>
+<div id="controllo" aria-label="Controllo di sicurezza"></div>
+<noscript>Per continuare attiva JavaScript.</noscript>
+<script>
+  "use strict";
+  // Chiave PUBBLICA del widget «RITMAVO» di Turnstile per ritmavo.it (Antonio, 23/12). Le prove la sostituiscono al volo
+  // con quella di prova di Cloudflare.
+  var SITE_KEY = "0x4AAAAAAG9xKK--ang326lz";
+  // L'app: iPhone (Capacitor) e Android (Capacitor, schema https). Nessun sito web può avere questi indirizzi.
+  var APP_ORIGINS = ["capacitor://localhost", "https://localhost"];
+  // Solo con la chiave di prova: anche il browser del Mac in locale (prove di Claude). Con la chiave vera, mai.
+  var TEST_KEY = /^[123]x0{20}(AA|AB|BB|FF)$/.test(SITE_KEY);
+  var LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
+
+  // Attenzione: niente variabile globale «parent», coprirebbe window.parent (la finestra dell'app).
+  var appOrigin = new URLSearchParams(location.search).get("parent") || "";
+  var allowed = window.parent !== window && (APP_ORIGINS.indexOf(appOrigin) >= 0 || (TEST_KEY && LOCAL.test(appOrigin)));
+  function send(state, token) {
+    if (allowed) window.parent.postMessage({ type: "ritmavo-captcha", state: state, token: token || null }, appOrigin);
+  }
+  if (!allowed) {
+    document.getElementById("controllo").textContent = "Apri RITMAVO per continuare.";
+  } else {
+    window.onTurnstileLoad = function () {
+      window.turnstile.render("#controllo", {
+        sitekey: SITE_KEY,
+        language: "it",
+        theme: "dark",
+        action: "ritmavo-auth",
+        callback: function (token) { send("ok", token); },
+        "expired-callback": function () { send("expired"); },
+        "timeout-callback": function () { send("expired"); },
+        // Senza «return true» Turnstile scrive il codice nel registro (es. 110200 = dominio non autorizzato).
+        "error-callback": function () { send("error"); }
+      });
+    };
+    var s = document.createElement("script");
+    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileLoad";
+    s.async = true;
+    s.onerror = function () { send("error"); };
+    document.head.appendChild(s);
+  }
+</script>
+</body>
+</html>
